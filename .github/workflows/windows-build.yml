@@ -2,7 +2,7 @@ name: Windows Release
 
 on:
   push:
-    branches: [main]
+    branches: [independent]
     paths:
       - outputs/windows-game-launcher/package.json
       - outputs/windows-game-launcher/package-lock.json
@@ -14,11 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-release-main
+  group: windows-release-independent
   cancel-in-progress: false
 
 jobs:
   prepare:
+    if: github.repository == 'wudidada/windows-game-launcher'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -31,7 +32,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: 检测 main 的版本号变更
+      - name: 检测 independent 的版本号变更
         id: version
         env:
           BEFORE_SHA: ${{ github.event.before }}
@@ -39,6 +40,7 @@ jobs:
         run: ./.github/scripts/detect-release-version.ps1 -Before $env:BEFORE_SHA
 
   build:
+    environment: independent
     needs: prepare
     if: needs.prepare.outputs.changed == 'true'
     runs-on: windows-2022

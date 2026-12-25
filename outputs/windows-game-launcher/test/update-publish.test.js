@@ -23,7 +23,7 @@ if [[ "$1 $2" == "release upload" && "$FAKE_FAIL_UPLOAD" == "yes" ]]; then exit 
 if [[ "$1" == "api" ]]; then echo "$FAKE_STABLE"; fi
 exit 0
 `,{mode:0o755});
-    const result=spawnSync('bash',[script,release],{cwd:root,encoding:'utf8',env:{...process.env,PATH:`${bin}:${process.env.PATH}`,RELEASE_TAG:tag,RELEASE_SHA:'a'.repeat(40),GITHUB_REPOSITORY:'Libra11/windows-game-launcher',FAKE_LOG:log,FAKE_DRAFT:draft,FAKE_FAIL_UPLOAD:uploadFail?'yes':'no',FAKE_STABLE:stable}});
+    const result=spawnSync('bash',[script,release],{cwd:root,encoding:'utf8',env:{...process.env,PATH:`${bin}:${process.env.PATH}`,RELEASE_TAG:tag,RELEASE_SHA:'a'.repeat(40),GITHUB_REPOSITORY:'wudidada/windows-game-launcher',FAKE_LOG:log,FAKE_DRAFT:draft,FAKE_FAIL_UPLOAD:uploadFail?'yes':'no',FAKE_STABLE:stable}});
     let calls='';try{calls=readFileSync(log,'utf8');}catch{}
     return {status:result.status,calls};
   }finally{rmSync(root,{recursive:true,force:true});}
