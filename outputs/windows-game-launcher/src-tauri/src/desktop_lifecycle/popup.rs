@@ -192,7 +192,7 @@ pub(crate) fn tray_menu_dismiss(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn tray_menu_activate(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,

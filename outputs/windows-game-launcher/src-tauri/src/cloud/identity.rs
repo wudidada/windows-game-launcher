@@ -8,7 +8,7 @@ use super::store::{self,err};
 pub fn reconcile(c:&Connection,local:&str,resource:&Resource)->Result<(),String>{
     let prior:Option<String>=c.query_row("SELECT cloud_id FROM sync_game_links WHERE local_id=?1",[local],|r|r.get(0)).optional().map_err(err)?;
     let Some(prior)=prior.filter(|id|id!=&resource.resource_id) else{return Ok(());};
-    let mut q=c.prepare("SELECT operation_id,kind,id,payload,action FROM sync_outbox WHERE status IN ('pending','conflict') ORDER BY seq").map_err(err)?;
+    let mut q=c.prepare("SELECT operation_id,kind,id,payload,action FROM sync_outbox INDEXED BY sync_outbox_pending_resource WHERE status IN ('pending','conflict') ORDER BY seq").map_err(err)?;
     let rows=q.query_map([],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
     c.execute("UPDATE sync_game_links SET cloud_id=?1 WHERE local_id=?2",params![resource.resource_id,local]).map_err(err)?;
     for(op,kind,id,raw,action)in rows{

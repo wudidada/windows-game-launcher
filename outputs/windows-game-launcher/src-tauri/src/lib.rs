@@ -5,6 +5,7 @@ mod achievement_repair;
 mod activity;
 mod app_update;
 mod backup;
+mod books;
 pub mod cloud;
 mod social;
 mod cover_cache;
@@ -119,6 +120,9 @@ pub fn run() {
             achievement_repair::remove_inferred_unlocks(&mut conn)
                 .map_err(std::io::Error::other)?;
             cloud::official::seed_facts(&conn).map_err(std::io::Error::other)?;
+            let close_to_tray = db::setting(&conn, "close_to_tray")
+                .map_err(std::io::Error::other)? != "false";
+            app.manage(desktop_lifecycle::CloseToTray(close_to_tray.into()));
             app.manage(AppState {
                 maintenance: Default::default(),
                 operation_gate: Mutex::new(()),
@@ -194,6 +198,7 @@ pub fn run() {
         })
         .on_window_event(desktop_lifecycle::closing)
         .invoke_handler(tauri::generate_handler![
+            books::books_call,
             social::social_call,
             social::social_local,
             social::social_test_notice,

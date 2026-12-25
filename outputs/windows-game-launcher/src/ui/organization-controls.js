@@ -79,7 +79,7 @@ export function mountOrganizationSidebar(host,state,actions) {
         const more=button(expanded?'收起更多':`查看全部 · ${state.organization.collections.length}`,'organization-nav-more',()=>{expanded=!expanded;update();list.querySelector('.organization-nav-more')?.focus({preventScroll:true});},'chevron');
         more.setAttribute('aria-expanded',String(expanded));more.setAttribute('aria-controls',list.id);list.append(more);
       }
-      if(!list.children.length)list.append(el('p','organization-nav-empty','创建清单，整理你的游戏。'));
+      if(!list.children.length)list.append(el('p','organization-nav-empty',state.collectionHint||'创建清单，整理你的游戏。'));
     }
     for(const node of list.querySelectorAll('[data-organization-collection]')){const active=state.page==='library'&&state.collectionId===node.dataset.organizationCollection;node.classList.toggle('active',active);node.setAttribute('aria-current',active?'page':'false');}
   };

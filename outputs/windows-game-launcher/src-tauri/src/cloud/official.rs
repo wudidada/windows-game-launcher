@@ -32,10 +32,35 @@ pub fn save(c:&Connection,capture:Option<&Capture>,items:&[(String,String)])->Re
     let Some(cap)=capture else{return Ok(());};
     let unlocks:std::collections::BTreeMap<_,_>=items.iter().map(|(api,time)|(api.clone(),if chrono::DateTime::parse_from_rfc3339(time).is_ok(){Some(time.clone())}else{None})).collect();
     let payload=json!({"gameId":cap.game,"provider":cap.provider,"accountId":cap.account,"namespace":cap.namespace,"unlocks":unlocks});
+    queue_official(c, K::OfficialSnapshot, &cap.game, cap.revision, payload)
+}
+
+// 同一版本、同一账号且内容未变时，不把定时检查本身变为一条云端修改。
+// 存在未决操作或请求期间版本变化时仍沿用原来的替换与冲突处理。
+fn queue_official(
+    c: &Connection, kind: K, id: &str, revision: i64, payload: serde_json::Value,
+) -> Result<(), String> {
+    let key = kind.key();
+    let previous: Option<String> = c.query_row(
+        "SELECT resource FROM sync_shadow WHERE kind=?1 AND id=?2 AND revision=?3
+         AND NOT EXISTS(SELECT 1 FROM sync_outbox WHERE kind=?1 AND id=?2
+                        AND status IN ('pending','conflict'))",
+        params![key,id,revision], |r| r.get(0),
+    ).optional().map_err(err)?;
+    if let Some(mut resource) = previous.and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) {
+        if kind == K::OfficialPlaytime && resource["payload"].get("checkedAt").is_some() {
+            resource["payload"]["checkedAt"] = payload["checkedAt"].clone();
+        }
+        if resource["deleted"] == false && resource["payload"] == payload {
+            return Ok(());
+        }
+    }
     // 官方快照不能依赖旧待发送快照自动抬高 revision。
-    c.execute("UPDATE sync_outbox SET status='superseded' WHERE kind='official_snapshot' AND id=?1 AND status IN ('pending','conflict')",[&cap.game]).map_err(err)?;
-    c.execute("DELETE FROM sync_conflicts WHERE operation_id IN (SELECT operation_id FROM sync_outbox WHERE kind='official_snapshot' AND id=?1)",[&cap.game]).map_err(err)?;
-    c.execute("INSERT INTO sync_outbox(operation_id,kind,id,payload,base_revision) VALUES(?1,'official_snapshot',?2,?3,?4)",params![uuid::Uuid::new_v4().to_string(),cap.game,payload.to_string(),cap.revision]).map_err(err)?;
+    store::supersede(c, &key, id)?;
+    c.execute(
+        "INSERT INTO sync_outbox(operation_id,kind,id,payload,base_revision) VALUES(?1,?2,?3,?4,?5)",
+        params![uuid::Uuid::new_v4().to_string(),key,id,payload.to_string(),revision],
+    ).map_err(err)?;
     Ok(())
 }
 pub fn record_facts(c:&Connection,game:&str,namespace:&str,provider:&str,items:&[(String,String)])->Result<(),String>{
@@ -104,9 +129,9 @@ pub fn playtime_save(c:&Connection,capture:Option<&PlaytimeCapture>,games:&[crat
         let Some(seconds)=meta["steamPlayedSeconds"].as_u64() else{continue;};
         let id:Option<String>=c.query_row("SELECT cloud_id FROM sync_game_links WHERE local_id=?1",[&game.id],|r|r.get(0)).optional().map_err(err)?;
         let Some(id)=id else{continue;};
-        c.execute("UPDATE sync_outbox SET status='superseded' WHERE kind='official_playtime' AND id=?1 AND status IN ('pending','conflict')",[&id]).map_err(err)?;
-        c.execute("DELETE FROM sync_conflicts WHERE operation_id IN (SELECT operation_id FROM sync_outbox WHERE kind='official_playtime' AND id=?1)",[&id]).map_err(err)?;
-        c.execute("INSERT INTO sync_outbox(operation_id,kind,id,payload,base_revision) VALUES(?1,'official_playtime',?2,?3,?4)",params![uuid::Uuid::new_v4().to_string(),id,json!({"gameId":id,"provider":"steam","accountId":cap.account,"seconds":seconds,"checkedAt":chrono::Utc::now().to_rfc3339()}).to_string(),cap.revisions.get(&id).copied().unwrap_or(0)]).map_err(err)?;
+        let payload = json!({"gameId":id,"provider":"steam","accountId":cap.account,
+                             "seconds":seconds,"checkedAt":chrono::Utc::now().to_rfc3339()});
+        queue_official(c, K::OfficialPlaytime, &id, cap.revisions.get(&id).copied().unwrap_or(0), payload)?;
     }Ok(())
 }
 #[cfg(test)]
@@ -131,5 +156,37 @@ mod tests{
         let ops=store::pending(&c).unwrap();
         assert_eq!(ops.iter().find(|o|o.resource_type==K::OfficialSnapshot).unwrap().base_revision,3);
         assert_eq!(ops.iter().find(|o|o.resource_type==K::OfficialPlaytime).unwrap().base_revision,4);
+    }
+
+    #[test]
+    fn unchanged_official_data_skips_queue_but_changed_and_unresolved_still_send() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = crate::db::open(&dir.path().join("game.sqlite")).unwrap();
+        c.execute("INSERT INTO account_binding VALUES(1,'u','d','l')", []).unwrap();
+        let old = json!({"gameId":"g","provider":"steam","accountId":"a","seconds":42,"checkedAt":"old"});
+        let resource = json!({"deleted":false,"payload":old});
+        c.execute("INSERT INTO sync_shadow VALUES('official_playtime','g',3,?1)",[resource.to_string()]).unwrap();
+        let mut current = old.clone();
+        current["checkedAt"] = json!("new");
+        let save = |payload| queue_official(&c,K::OfficialPlaytime,"g",3,payload).unwrap();
+        save(current.clone());
+        assert!(!store::should_sync(&c, 2).unwrap());
+        assert!(store::should_sync(&c, 60).unwrap());
+        assert_eq!(store::pending_count(&c).unwrap(), 0);
+        current["seconds"] = json!(43);
+        save(current);
+        assert!(store::should_sync(&c, 2).unwrap());
+        assert_eq!(store::pending_count(&c).unwrap(), 1);
+        c.execute_batch("UPDATE sync_outbox SET status='conflict';
+            INSERT INTO sync_conflicts SELECT operation_id,'{}' FROM sync_outbox;
+            INSERT INTO sync_outbox(operation_id,kind,id,payload,base_revision,status)
+            VALUES('other','official_snapshot','g','{}',0,'conflict');
+            INSERT INTO sync_conflicts VALUES('other','{}');").unwrap();
+        assert!(!store::should_sync(&c, 2).unwrap());
+        save(old.clone());
+        assert_eq!(store::pending(&c).unwrap()[0].payload,old);
+        let remaining:Vec<String> = c.prepare("SELECT operation_id FROM sync_conflicts").unwrap()
+            .query_map([],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+        assert_eq!(remaining,["other"]);
     }
 }

@@ -10,13 +10,14 @@ pub async fn cloud_status(app:tauri::AppHandle)->Result<Value,String>{
     let error=cloud.last_error.lock().await.clone();
     let state=app.state::<crate::AppState>();let c=crate::lock_db(&state)?;
     let binding:Option<(String,String)>=c.query_row("SELECT user_id,device_id FROM account_binding",[],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
-    let count=|status:&str|c.query_row("SELECT COUNT(*) FROM sync_outbox WHERE status=?1",[status],|r|r.get::<_,i64>(0)).map_err(err);
-    let mut q=c.prepare("SELECT o.operation_id,o.kind,o.id,o.payload,f.result,o.action FROM sync_conflicts f JOIN sync_outbox o USING(operation_id) ORDER BY o.seq").map_err(err)?;
+    let pending = store::pending_count(&c)?;
+    // 固定由小表发起关联，避免为 ORDER BY seq 遍历已完成的历史。
+    let mut q=c.prepare("SELECT o.operation_id,o.kind,o.id,o.payload,f.result,o.action FROM sync_conflicts f CROSS JOIN sync_outbox o USING(operation_id) ORDER BY o.seq").map_err(err)?;
     let conflicts=q.query_map([],|r|Ok(json!({"operationId":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"resourceId":r.get::<_,String>(2)?,"local":r.get::<_,String>(3)?,"result":r.get::<_,String>(4)?,"action":r.get::<_,String>(5)?}))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
     let mut games_query=c.prepare("SELECT g.id,g.title,COALESCE(a.archived,0) FROM games g LEFT JOIN cloud_archives a ON a.game_id=g.id ORDER BY g.title").map_err(err)?;
     let games=games_query.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"archived":r.get::<_,bool>(2)?}))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
-    let phase=if cloud.sync_gate.try_lock().is_err(){"syncing"}else if error.is_some(){"error"}else if !logged{"login_required"}else if binding.is_none(){"unbound"}else if !conflicts.is_empty(){"conflict"}else if count("pending")?>0{"pending"}else{"synced"};
-    Ok(json!({"phase":phase,"games":games,"baseUrl":crate::db::setting(&c,"cloud_base_url")?,"boundUserId":binding.as_ref().map(|b|&b.0),"deviceId":binding.map(|b|b.1),"loggedIn":logged,"pending":count("pending")?,"conflicts":conflicts,"error":error,"lastSuccess":c.query_row("SELECT last_success FROM sync_state",[],|r|r.get::<_,String>(0)).map_err(err)?}))
+    let phase=if cloud.sync_gate.try_lock().is_err(){"syncing"}else if error.is_some(){"error"}else if !logged{"login_required"}else if binding.is_none(){"unbound"}else if !conflicts.is_empty(){"conflict"}else if pending>0{"pending"}else{"synced"};
+    Ok(json!({"phase":phase,"games":games,"baseUrl":crate::db::setting(&c,"cloud_base_url")?,"boundUserId":binding.as_ref().map(|b|&b.0),"deviceId":binding.map(|b|b.1),"loggedIn":logged,"pending":pending,"conflicts":conflicts,"error":error,"lastSuccess":c.query_row("SELECT last_success FROM sync_state",[],|r|r.get::<_,String>(0)).map_err(err)?}))
 }
 #[tauri::command]
 pub async fn cloud_challenge(app:tauri::AppHandle,base_url:String,email:String)->Result<Value,String>{

@@ -4,7 +4,7 @@ import './organization-manager.css';
 
 function confirmDelete(item,kind,actions,done) {
   const body=el('div','organization-dialog');
-  body.append(el('p','','只移除分类及归属关系，游戏、时长和成就记录都会保留。'));
+  body.append(el('p','',actions.deleteHint||'只移除分类及归属关系，游戏、时长和成就记录都会保留。'));
   const dialog=modal(`删除「${item.name}」`,'删除后无法直接撤销。',body);
   const buttons=el('div','organization-actions');
   buttons.append(button('取消','secondary',()=>closeModal(dialog)),button('删除分类','secondary remove-game-action',async()=>{
@@ -22,7 +22,7 @@ export function manageOrganizationDialog(kind,actions) {
   },'plus');create.setAttribute('aria-expanded','false');
   toolbar.append(search,create);
   const createForm=el('form','organization-manager-create');createForm.hidden=true;
-  const newName=el('input');newName.placeholder=`输入${label}名称`;newName.maxLength=80;newName.setAttribute('aria-label',`新${label}名称`);
+  const newName=el('input');newName.placeholder=`输入${label}名称`;newName.maxLength=actions.maxNameLength||80;newName.setAttribute('aria-label',`新${label}名称`);
   const confirmCreate=button('创建','primary',()=>mutate(async()=>{
     await actions.organizationCreate(kind,newName.value);newName.value='';search.value='';createForm.hidden=true;create.setAttribute('aria-expanded','false');
   }));
@@ -32,7 +32,7 @@ export function manageOrganizationDialog(kind,actions) {
   const footer=el('div','organization-manager-footer'),summary=el('span');
   footer.append(summary,el('span','',collection?'侧栏显示顺序可用箭头调整':'标签可用于组合筛选'));
   body.append(toolbar,createForm,rows,footer);
-  const dialog=modal(`管理${label}`,collection?'把游戏整理成清单，按自己的节奏排列。':'为游戏添加标记，让筛选更轻松。',body);
+  const dialog=modal(`管理${label}`,collection?(actions.collectionHint||'把游戏整理成清单，按自己的节奏排列。'):'为游戏添加标记，让筛选更轻松。',body);
   dialog.classList.add('organization-manager-modal');
   let busy=false,editingId='',editingValue='';
   function iconAction(title,glyph,callback,key,className=''){
@@ -42,7 +42,7 @@ export function manageOrganizationDialog(kind,actions) {
     if(busy)return;busy=true;body.setAttribute('aria-busy','true');
     body.querySelectorAll('button,input').forEach(node=>node.disabled=true);
     const scroll=rows.scrollTop;
-    try{await task();}finally{
+    try{await task();}catch(error){if(!actions.onError)throw error;actions.onError(error);}finally{
       busy=false;body.removeAttribute('aria-busy');toolbar.querySelectorAll('button,input').forEach(node=>node.disabled=false);createForm.querySelectorAll('button,input').forEach(node=>node.disabled=false);
       if(dialog.open){paint();rows.scrollTop=scroll;if(focusKey)[...rows.querySelectorAll('[data-manager-focus]')].find(node=>node.dataset.managerFocus===focusKey&&!node.disabled)?.focus({preventScroll:true});}
     }
@@ -58,7 +58,7 @@ export function manageOrganizationDialog(kind,actions) {
       row.append(el('span','organization-manager-position',String(index+1).padStart(2,'0')));
       const copy=el('div','organization-manager-copy'),tools=el('div','organization-manager-tools');
       if(editingId===item.id){
-        const input=el('input','organization-manager-name-input');input.value=editingValue;input.maxLength=80;input.setAttribute('aria-label',`修改 ${item.name} 的名称`);input.dataset.managerFocus=`name-${item.id}`;
+        const input=el('input','organization-manager-name-input');input.value=editingValue;input.maxLength=actions.maxNameLength||80;input.setAttribute('aria-label',`修改 ${item.name} 的名称`);input.dataset.managerFocus=`name-${item.id}`;
         input.oninput=()=>editingValue=input.value;
         const save=()=>mutate(async()=>{await actions.organizationRename(kind,item.id,editingValue);editingId='';},`edit-${item.id}`);
         const cancel=()=>{editingId='';paint();[...rows.querySelectorAll('[data-manager-focus]')].find(node=>node.dataset.managerFocus===`edit-${item.id}`)?.focus({preventScroll:true});};
@@ -69,7 +69,7 @@ export function manageOrganizationDialog(kind,actions) {
       }else{
         copy.append(el('strong','',item.name));
         const count=collection?data.byCollection.get(item.id)?.size||0:data.gameTags.filter(([,id])=>id===item.id).length;
-        copy.append(el('span','',`${count} 款游戏`));
+        copy.append(el('span','',`${count} ${actions.itemUnit||'款游戏'}`));
         tools.append(iconAction(`重命名 ${item.name}`,'edit',()=>{
           editingId=item.id;editingValue=item.name;paint();const input=rows.querySelector('.organization-manager-name-input');input?.focus({preventScroll:true});input?.select();
         },`edit-${item.id}`));
@@ -84,5 +84,7 @@ export function manageOrganizationDialog(kind,actions) {
       row.append(copy,tools);rows.append(row);
     }
   }
-  search.oninput=()=>{editingId='';paint();};paint();search.focus({preventScroll:true});return dialog;
+  search.oninput=()=>{editingId='';paint();};paint();
+  if(actions.openCreate)create.click();else search.focus({preventScroll:true});
+  return dialog;
 }

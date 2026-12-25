@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>游迹阅读</title>
+  </head>
+  <body>
+    <div id="drag-strip" data-tauri-drag-region="deep"></div>
+    <header>
+      <div id="identity" data-tauri-drag-region="deep">
+        <strong id="book"></strong><small id="origin"></small>
+      </div>
+      <div id="tools">
+        <button id="attach" hidden>加入书架</button>
+        <button id="catalog" title="目录 (M)">目录</button>
+        <button id="find" title="全文搜索 (Ctrl+F)">搜索</button>
+        <button id="sources" hidden>换源</button>
+        <button id="size">设置</button>
+        <button id="theme">夜间</button>
+      </div>
+    </header>
+    <aside hidden>
+      <h2>目录</h2>
+      <small id="total"></small>
+      <input type="search" placeholder="搜索章节" aria-label="搜索章节" />
+      <nav></nav>
+    </aside>
+    <section id="textSearch" hidden>
+      <h2>全文搜索</h2>
+      <input type="search" aria-label="搜索正文" placeholder="搜索正文" maxlength="160" />
+      <small aria-live="polite"></small>
+      <div class="hits"></div>
+    </section>
+    <section id="options" hidden>
+      <h2>阅读设置</h2>
+      <div id="setting-tabs"></div>
+      <div id="setting-fields"></div>
+      <button id="reset">恢复默认排版</button>
+    </section>
+    <section id="shelves" hidden>
+      <h2>加入书架</h2>
+      <div id="target"></div>
+    </section>
+    <main tabindex="0"><article>正在打开…</article></main>
+    <footer>
+      <button id="prev">上一章</button>
+      <div id="position">
+        <div id="track"><span id="chapter"></span><span id="progress"></span></div>
+        <input id="jump" type="range" min="0" max="0" value="0" aria-label="定位章节" />
+      </div>
+      <button id="autoRead" aria-label="自动阅读" title="自动阅读本章，点击正文暂停"></button>
+      <button id="next">下一章</button>
+    </footer>
+    <script type="module" src="/src/ui/books/reader.js"></script>
+  </body>
+</html>

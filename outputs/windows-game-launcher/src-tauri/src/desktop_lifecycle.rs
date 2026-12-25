@@ -1,4 +1,8 @@
-use crate::{db, lock_db, runtime_persistence, AppState};
+use crate::runtime_persistence;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+// 关闭消息在窗口线程处理，隐藏到托盘不应等待云同步或磁盘写入。
+pub(crate) struct CloseToTray(pub AtomicBool);
 pub(crate) mod popup;
 mod recent;
 use tauri::{
@@ -69,11 +73,7 @@ pub(crate) fn closing(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
         let app = window.app_handle();
-        let state = app.state::<AppState>();
-        let background = lock_db(&state)
-            .and_then(|conn| db::setting(&conn, "close_to_tray"))
-            .map(|value| value != "false")
-            .unwrap_or(false);
+        let background = app.state::<CloseToTray>().0.load(Ordering::Relaxed);
         if background && app.tray_by_id("launcher").is_some() {
             api.prevent_close();
             if let Err(error) = window.hide() {
@@ -86,7 +86,7 @@ pub(crate) fn closing(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn quit_launcher(app: tauri::AppHandle) -> Result<(), String> {
     runtime_persistence::checkpoint(&app, true)?;
     app.exit(0);

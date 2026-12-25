@@ -1,6 +1,6 @@
 [package]
 name = "local_achievement_launcher"
-version = "0.2.24"
+version = "0.2.25"
 description = "Windows game launcher with local achievements"
 edition = "2021"
 
@@ -12,6 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+youji-reader-engine = { path = "../reader-engine" }
 youji-cloud-protocol = { path = "../cloud-protocol" }
 youji-save-archive = { path = "../save-archive", features = ["http"] }
 tauri = { version = "2", features = ["tray-icon", "macos-private-api", "protocol-asset"] }
@@ -34,6 +35,9 @@ uuid = { version = "1", features = ["v4"] }
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 steamlocate = "2.1.1"
 roxmltree = "0.20"
+percent-encoding = "2"
+encoding_rs = "0.8"
+regex = "1"
 scraper = "0.24"
 
 [target."cfg(windows)".dependencies]

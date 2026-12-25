@@ -64,7 +64,11 @@ pub fn start(app:tauri::AppHandle){
         let mut elapsed=60u64;let mut failures=0u32;
         loop{
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;elapsed+=2;
-            let should={let state=app.state::<crate::AppState>();let value=match crate::lock_db(&state){Ok(c)=>c.query_row("SELECT EXISTS(SELECT 1 FROM account_binding) AND (EXISTS(SELECT 1 FROM sync_outbox WHERE status='pending') OR ?1>=60)",[elapsed as i64],|r|r.get::<_,bool>(0)).unwrap_or(false),Err(_)=>false};value};
+            let should = {
+                let state = app.state::<crate::AppState>();
+                let result = crate::lock_db(&state).and_then(|c| store::should_sync(&c, elapsed));
+                result.unwrap_or(false)
+            };
             if !should{continue;}
             let result=synchronize(&app).await;elapsed=0;
             let cloud=app.state::<Cloud>();*cloud.last_error.lock().await=result.err();

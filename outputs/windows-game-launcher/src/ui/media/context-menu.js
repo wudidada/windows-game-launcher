@@ -1,7 +1,7 @@
 import { el, icon } from '../../lib/dom.js';
 import '../game-context-menu.css';
 
-export function createMediaContextMenu(onError) {
+export function createMediaContextMenu(onError, label = '影视操作') {
   let closeCurrent = () => {};
   return {
     close() { closeCurrent(); },
@@ -13,7 +13,7 @@ export function createMediaContextMenu(onError) {
       const menu = el('div', 'game-context-menu');
       menu.popover = 'auto';
       menu.setAttribute('role', 'menu');
-      menu.setAttribute('aria-label', '影视操作');
+      menu.setAttribute('aria-label', label);
       menu.append(el('div', 'game-menu-title', title));
       const items = el('div', 'game-menu-items');
       const close = (restore = false) => {

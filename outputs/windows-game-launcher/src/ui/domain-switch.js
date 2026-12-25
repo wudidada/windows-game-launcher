@@ -5,7 +5,7 @@ import './domain-switch.css';
 export function domainSwitch(active, onChange) {
   const group = el('nav', 'domain-switch');
   group.setAttribute('aria-label', '切换资料库');
-  for (const [domain, label, glyph] of [['games', '游戏', 'game'], ['media', '影视', 'film']]) {
+  for (const [domain, label, glyph] of [['games', '游戏', 'game'], ['media', '影视', 'film'], ['books','图书','book']]) {
     const selected = active === domain;
     const control = button('', 'domain-switch-option', () => onChange?.(domain), glyph);
     control.dataset.domainOption = domain;

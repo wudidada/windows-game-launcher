@@ -384,6 +384,8 @@ pub(crate) fn save_settings(
         "close_to_tray",
         if close_to_tray { "true" } else { "false" },
     )?;
+    app.state::<crate::desktop_lifecycle::CloseToTray>()
+        .0.store(close_to_tray, std::sync::atomic::Ordering::Relaxed);
     db::set_setting(
         &conn,
         "achievement_notifications",

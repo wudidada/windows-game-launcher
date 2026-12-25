@@ -21,6 +21,7 @@ import { createBigScreenMode } from './ui/big-screen-mode.js';
 import { mountSidebar } from './ui/sidebar.js';
 import { el, button, icon } from './lib/dom.js';
 import { command, chooseFile, onAppUpdateProgress, onUnlock, onLibraryChange, onLauncherError, preview } from './lib/bridge.js';
+import { createBooks } from './ui/books/index.js';
 import { createMediaController } from './ui/media/index.js';
 import { inCategory, queryGames, bigScreenCategories } from './lib/library-query.js';
 import { patchRuntime } from './ui/game-controls.js';
@@ -48,7 +49,7 @@ import { createOnlineSearchPage } from './ui/online-search.js';
 const state = { page:'library', games: [], selectedId: '', filter: 'all', search: '', sort: 'az', installedOnly:false, view: 'grid', achievements: [], achievementFilter: 'all', bigScreen: false, bigCategory: 'all', bigCollection:'all', bigFocusedId: '' };
 const appUpdates=createAppUpdateController(command,onAppUpdateProgress);
 state.domain = 'games';
-try { if(window.__YOUJI_MEDIA_VALIDATION__ || localStorage.getItem('youji-library-domain')==='media')state.domain='media'; } catch { /* 无法读取偏好时保留游戏入口。 */ }
+try { const domain=window.__YOUJI_MEDIA_VALIDATION__?'media':localStorage.getItem('youji-library-domain');if(['media','books'].includes(domain))state.domain=domain; } catch { /* 无法读取偏好时保留游戏入口。 */ }
 const animateView = createViewMotion();
 const retainArtworkView = createArtworkRetainer();
 const cachedLibraryView = createLibraryViewCache();
@@ -249,6 +250,12 @@ const gameContextMenu=mountGameContextMenu(state,actions);
 const gameSidebarNodes=[...$('.sidebar').childNodes];
 let sidebarDomain='games';
 let mediaController;
+let bookController;
+function books(){
+  return bookController ||= createBooks({preview,toast,onDomainChange:setDomain,onSettings:()=>actions.settings(),onNavigate:()=>{
+    if(state.domain==='books'&&state.page!=='books'){state.page='books';render();}
+  }});
+}
 let savedGameView={page:'library',selectedId:''};
 function media() {
   if(!mediaController){
@@ -261,24 +268,25 @@ function media() {
   return mediaController;
 }
 async function setDomain(value) {
-  if(!['games','media'].includes(value)||state.domain===value)return;
+  if(!['games','media','books'].includes(value)||state.domain===value)return;
   const focusSwitch=document.activeElement?.classList.contains('domain-switch-option');
   if(state.bigScreen)await bigMode.exit();
   const inSettings=state.page==='settings';
-  if(value==='media'&&!inSettings)savedGameView={page:state.page,selectedId:state.selectedId};
+  if(state.domain==='games'&&!inSettings)savedGameView={page:state.page,selectedId:state.selectedId};
   state.domain=value;
-  if(value==='media'){state.page='media';state.selectedId='';}
+  if(value!=='games'){state.page=value;state.selectedId='';}
   else Object.assign(state,savedGameView);
   if(inSettings){state.page='settings';state.selectedId='';}
   try{localStorage.setItem('youji-library-domain',value);}catch{/* 偏好不可写时仍可切换。 */}
   if(value==='games'&&state.page==='social')await actions.social(state.socialMode||'friends');else render();
   window.scrollTo(0,0);
   if(focusSwitch)$(`.sidebar .domain-switch-option[data-domain-option="${state.domain}"]`)?.focus({preventScroll:true});
-  if(value==='media')await media().refresh();else await refresh(true);
+  if(value==='books')await books().refresh();else if(value==='media')await media().refresh();else await refresh(true);
 }
 function domainSidebar() {
   if(sidebarDomain===state.domain)return;
   if(state.domain==='games')$('.sidebar').replaceChildren(...gameSidebarNodes);
+  else if(state.domain==='books')books().mountSidebar($('.sidebar'));
   else media().mountSidebar($('.sidebar'),{onDomainChange:setDomain,onSettings:()=>actions.settings(),preview});
   sidebarDomain=state.domain;
 }
@@ -305,12 +313,15 @@ function render(preferredFocus) {
   mediaController?.setActive?.(mediaVisible);
   if(state.page!=='social'&&socialPage){socialPage.dispose();socialPage=null;}
   app.classList.toggle('media-active',mediaVisible);
-  $('.topbar').hidden=mediaVisible;
-  if(mediaVisible){
+  const booksVisible=state.domain==='books'&&state.page!=='settings';
+  app.classList.toggle('books-active',booksVisible);
+  $('.topbar').hidden=mediaVisible||booksVisible;
+  if(mediaVisible||booksVisible){
     $('#page-intro').hidden=true;$('#big-screen-host').hidden=true;
     app.classList.remove('statistics-active','settings-active');
-    const content=$('#content');content.setAttribute('aria-label','影视库内容');
-    if(content.firstElementChild!==media().element)content.replaceChildren(media().element);
+    const content=$('#content');content.setAttribute('aria-label',booksVisible?'图书库内容':'影视库内容');
+    const element=booksVisible?books().element:media().element;
+    if(content.firstElementChild!==element)content.replaceChildren(element);
     if(settingsPage){settingsPage.dispose();settingsPage=null;}
     return;
   }
@@ -396,4 +407,5 @@ if(!window.__YOUJI_MEDIA_VALIDATION__){
   organizationController.start().catch(error=>toast(String(error),true));
   refresh().catch(() => { if(state.domain==='games')$('#content').replaceChildren(el('div', 'empty-state', '暂时无法读取游戏库，请在桌面启动器中打开。')); });
 }
+if(state.domain==='books'){state.page='books';render();books().refresh().catch(error=>toast(String(error),true));}
 if(state.domain==='media'){state.page='media';render();media().refresh().catch(error=>toast(String(error),true));}

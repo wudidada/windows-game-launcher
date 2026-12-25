@@ -192,9 +192,11 @@ pub fn leaving(app: &tauri::AppHandle) {
     if identity(app).is_ok() {
         let app = app.clone();
         let (tx, rx) = std::sync::mpsc::channel();
+        // 退出时只短暂等待离线通知，网络不可达时由在线状态 TTL 收尾。
+        let timeout = std::time::Duration::from_millis(500);
         tauri::async_runtime::spawn(async move {
             let _ = tokio::time::timeout(
-                std::time::Duration::from_secs(2),
+                timeout,
                 crate::cloud::request(
                     &app,
                     "POST",
@@ -205,7 +207,7 @@ pub fn leaving(app: &tauri::AppHandle) {
             .await;
             let _ = tx.send(());
         });
-        let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
+        let _ = rx.recv_timeout(timeout);
     }
 }
 #[tauri::command]
